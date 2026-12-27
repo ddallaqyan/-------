@@ -1,0 +1,150 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Ночь Крампуса</title>
+<meta name="claude:search" content="3D-хоррор-игра от первого лица про Крампуса: зимний дом в лесу, рубка дров, уборка снега и ночная осада. Управление с телефона или клавиатуры.">
+<link href="https://fonts.googleapis.com/css2?family=Ruslan+Display&family=Nunito:wght@600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--n:#0d1630;--f:#ff9d42;--s:#e8f0ff}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--n);color:var(--s);font:800 16px Nunito,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none}
+canvas{display:block}
+div.o{position:fixed;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;padding:20px}
+h1{font:400 clamp(40px,11vw,86px) 'Ruslan Display',serif;margin:0;color:var(--f);text-shadow:0 0 30px #ff6a0088}
+button{font:inherit;border:1px solid #ffc58a;border-radius:30px;padding:13px 28px;background:#b4451fee;color:#fff;min-width:170px}
+#task{position:fixed;left:12px;right:110px;top:calc(12px + env(safe-area-inset-top,0px));text-shadow:0 2px 4px #000}
+#mb{position:fixed;right:10px;top:calc(8px + env(safe-area-inset-top,0px));min-width:0;padding:8px 18px}
+#act{position:fixed;right:18px;bottom:calc(34px + env(safe-area-inset-bottom,0px))}
+#joy{position:fixed;left:20px;bottom:calc(24px + env(safe-area-inset-bottom,0px));width:110px;height:110px;border-radius:50%;border:2px solid #fff6;background:#fff1}
+#knob{position:absolute;left:33px;top:33px;width:44px;height:44px;border-radius:50%;background:#fff8}
+#bar{position:relative;width:min(88vw,460px);height:60px;background:#000;border:2px solid #555;border-radius:8px}
+#cube{position:absolute;top:8px;width:44px;height:44px;background:#32e05a;box-shadow:0 0 16px #32e05a}
+#fade{position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .8s}
+</style></head><body>
+<div id="hud" hidden><div id="task"></div><button id="mb">Меню</button><div id="joy"><div id="knob"></div></div><button id="act"></button></div>
+<div id="fade"></div>
+<div class="o" id="menu" style="background:linear-gradient(#0000,#060a18dd)"><h1>Ночь Крампуса</h1><button id="play">Играть</button><button id="load">Сохранения</button><div id="info"></div></div>
+<div class="o" id="chop" style="background:#000a"><div id="cm"></div><div id="bar"><div id="cube"></div></div></div>
+<div class="o" id="ask" style="background:#000c"><h2>Сохранить игру?</h2><button id="yes">Да, и выйти в меню</button><button id="no">Нет, играть дальше</button></div>
+<div class="o" id="end"><h2 id="et" style="margin:auto 0 0;font-size:28px;text-shadow:0 2px 6px #000"></h2><small id="es" style="text-shadow:0 2px 4px #000"></small><button id="back" hidden>В меню</button></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const $=i=>document.getElementById(i),T=THREE,show=(i,v=1)=>$(i).style.display=v?'flex':'none';
+const R=new T.WebGLRenderer({antialias:true});R.setPixelRatio(Math.min(devicePixelRatio,1.5));R.shadowMap.enabled=true;R.toneMapping=T.ACESFilmicToneMapping;R.outputEncoding=T.sRGBEncoding;document.body.prepend(R.domElement);
+const S=new T.Scene(),C=new T.PerspectiveCamera(72,1,.1,200);C.rotation.order='YXZ';S.fog=new T.FogExp2(0x1a2a52,.028);
+const size=()=>{R.setSize(innerWidth,innerHeight);C.aspect=innerWidth/innerHeight;C.updateProjectionMatrix()};onresize=size;size();
+const hemi=new T.HemisphereLight(0x8fb4ff,0x283050,.6),sun=new T.DirectionalLight(0xaac4ff,.8);sun.position.set(10,20,12);sun.castShadow=true;Object.assign(sun.shadow.camera,{left:-25,right:25,top:25,bottom:-25});sun.shadow.mapSize.set(1024,1024);S.add(hemi,sun);
+const fire=new T.PointLight(0xff7a22,0,14,2),lamp=new T.PointLight(0xffc478,1,13,2);fire.position.set(0,1,-3.8);lamp.position.set(0,3,0);S.add(fire,lamp);
+const mats={},M=(c,e)=>mats[c+'_'+e]||(mats[c+'_'+e]=new T.MeshStandardMaterial({color:c,roughness:.85,emissive:e?c:0}));
+function add(g,c,x,y,z,p=S,e){const m=new T.Mesh(g,M(c,e));m.position.set(x,y,z);m.castShadow=m.receiveShadow=!e;p.add(m);return m}
+const B=(w,h,d,c,x,y,z,p,e)=>add(new T.BoxGeometry(w,h,d),c,x,y,z,p,e),Y=(a,b,h,c,x,y,z,p,n=10)=>add(new T.CylinderGeometry(a,b,h,n),c,x,y,z,p),O=(r,c,x,y,z,p,e)=>add(new T.SphereGeometry(r,14,10),c,x,y,z,p,e),G=(x=0,y=0,z=0,p=S)=>{const g=new T.Group();g.position.set(x,y,z);p.add(g);return g};
+const col=[],solid=(x,z,w,d)=>col.push([x,z,w/2,d/2]);
+/* мир */
+const ground=add(new T.PlaneGeometry(200,200),0xcfdcf5,0,0,0);ground.rotation.x=-Math.PI/2;
+B(12,.06,10,0x7a4a2a,0,.03,0);B(12,.2,10,0x4a2c1c,0,3.6,0);
+function wall(ax,f,a,b,holes){const part=(u,v,y0,y1,s)=>{const w=v-u,m=(u+v)/2,x=ax?m:f,z=ax?f:m;B(ax?w:.3,y1-y0,ax?.3:w,0x3a2214,x,(y0+y1)/2,z);for(let y=y0+.2,i=0;y<y1;y+=.39,i++)Y(.21,.21,w,i%2?0x8a5430:0x9c6438,x,y,z)["rotation"][ax?'z':'x']=Math.PI/2;if(s)solid(x,z,ax?w:.3,ax?.3:w)};let p=a;for(const[c,door]of holes){part(p,c-1,0,3.5,1);if(!door){part(c-1,c+1,0,1.2,1);part(c-1,c+1,2.8,3.5)}else part(c-1,c+1,2.8,3.5);p=c+1}part(p,b,0,3.5,1)}
+wall(1,-5,-6,6,[[-3],[3]]);wall(1,5,-6,6,[[0,1]]);wall(0,-6,-5,5,[[0]]);wall(0,6,-5,5,[[0]]);
+const stick=(r,l,c,x,y,z,ax='z')=>{const m=Y(r,r,l,c,x,y,z);m.rotation[ax]=Math.PI/2;return m};
+for(let i=0;i<14;i++)for(const s of[-1,1]){stick(.23,13.4+(i%3)*.25,i%2?0x5c3820:0x6e4426,0,3.7+i*.2,s*(5.6-i*.4));if(i%3==2)stick(.13,13,0xeef4ff,0,3.9+i*.2,s*(5.6-i*.4))}
+stick(.3,14,0xeef4ff,0,6.55,0);
+for(const x of[-6,6]){for(let y=3.75,i=0;y<6.3;y+=.32,i++)stick(.18,2*(5.4-(y-3.7)*2),i%2?0x8a5430:0x9c6438,x,y,0,'x');
+for(const z of[-5,5])for(let y=.2;y<3.6;y+=.39){stick(.2,1,0xc08a54,x,y,z);stick(.2,1,0xb07a48,x,y+.19,z,'x')}}
+for(const[x,z,ax]of[[-3,-5,1],[3,-5,1],[-6,0,0],[6,0,0]]){for(const y of[1.2,2.8])stick(.11,2.3,0xd09a60,x,y,z,ax?'z':'x');for(const d of[-1,1])Y(.11,.11,1.7,0xd09a60,x+(ax?d:0),2,z+(ax?0:d))}
+for(const x of[-1.15,1.15])Y(.18,.2,3.1,0xc08a54,x,1.55,5.05);stick(.2,2.8,0xc08a54,0,3,5.05);
+B(1.2,3,1.2,0x6d6a70,3,6,-2);B(1.4,.25,1.4,0xeef4ff,3,7.6,-2);
+const door=B(2,2.8,.2,0x5a2f1a,0,1.4,5);
+const boards=[[-3,-5,1],[3,-5,1],[-6,0,0],[6,0,0],[0,5,1]].map(([x,z,a])=>{const g=G(x,2,z);for(let i=-1;i<2;i++)B(a?2.3:.45,.4,a?.45:2.3,0xb98652,0,i*.6,0,g).rotation[a?'z':'x']=i*.08;g.visible=false;return g});
+B(1.2,2.4,1,0xdfe8ee,-5.1,1.2,-4.2);B(.08,.8,.1,0x667788,-4.6,1.5,-3.65);solid(-5.1,-4.2,1.2,1);
+B(2.6,2.2,.8,0x6d6a70,0,1.1,-4.5);B(1.6,1.1,.1,0x140a08,0,.65,-4.05);solid(0,-4.5,2.6,.9);
+const flames=G(0,.25,-3.95);[-.4,0,.4].forEach((x,i)=>add(new T.ConeGeometry(.2,.7,7),i-1?0xff6a10:0xffc030,x,.3,0,flames,1));
+B(1.8,.12,1.2,0x9a6236,3,1,2);for(const x of[-.7,.7])for(const z of[-.4,.4])B(.12,1,.12,0x5a3520,3+x,.5,2+z);solid(3,2,1.8,1.2);
+const steak=G(3,1.1,2);Y(.4,.4,.04,0xffffff,0,0,0,steak);Y(.25,.27,.12,0x8a3020,0,.08,0,steak);
+B(.8,.1,.8,0x7a4a2a,4.8,.6,3.8);B(.8,1,.1,0x7a4a2a,4.8,1.1,4.15);solid(4.8,3.8,.8,.8);
+const gun=G(4.8,.75,3.8);for(const x of[-.06,.06])Y(.045,.045,1.2,0x303038,.25,.02,x,gun).rotation.z=Math.PI/2;B(.55,.16,.18,0x6a3818,-.55,-.03,0,gun);
+B(2,.2,3,0x6a3c22,-4.6,.75,3.1);B(1.9,.2,2.3,0xb8323c,-4.6,.95,2.8);B(1.6,.2,.6,0xffffff,-4.6,.97,4.2);for(const x of[-.9,.9])for(const z of[-1.4,1.4])B(.14,.7,.14,0x4a2a18,-4.6+x,.35,3.1+z);solid(-4.6,3.1,2,3);
+const nails=G(1.9,0,-4.3);B(.5,.3,.4,0x777f8a,0,.15,0,nails);for(let i=0;i<4;i++)B(1.3,.12,.25,0xb98652,0,.4+i*.13,0,nails);
+Y(.55,.65,.8,0x8a5a34,9,.4,8);solid(9,8,1.2,1.2);
+const logs=G(10.4,.2,8);const logM=[];for(let i=0;i<10;i++){const l=Y(.18,.18,1.1,0xa86c3c,(i%4)*.38,((i/4)|0)*.33,0,logs);l.rotation.x=Math.PI/2;l.visible=false;logM.push(l)}
+const shovel=G(-4,0,8);Y(.05,.05,1.5,0x9a6a3a,0,1,0,shovel);B(.55,.6,.08,0x8899aa,0,.3,0,shovel);
+const piles=[[-9,8],[-6,11],[-2,9],[2,10],[5,13],[0,14],[-5,15],[-11,13],[7,16],[2,18],[-9,18],[12,13]].map(([x,z])=>{const m=O(1,0xffffff,x,0,z);m.scale.set(1.1,.6,1.1);return m});
+for(let i=0;i<150;i++){const a=i*2.4,r=23+(i*7)%19,g=G(Math.cos(a)*r,0,Math.sin(a)*r);Y(.2,.3,1.4,0x3a2418,0,.7,0,g,6);for(let j=0;j<3;j++)add(new T.ConeGeometry(2-j*.45,2.4,8),j>1?0x4a6a78:0x163c38,0,2.2+j*1.3,0,g);g.scale.setScalar(.8+(i%5)*.15)}
+const moon=O(3,0xfff4d8,-30,35,-70,S,1);moon.material.fog=false;
+const eyes=G(-12,2.2,20);for(const x of[-.25,.25])O(.11,0xffd800,x,0,0,eyes,1);
+/* крампус */
+const K=G(0,0,9),fur=0x17131c,iron=0x77706a;
+function limb(a,b,r,c=fur,p=K){const A=new T.Vector3(...a),d=new T.Vector3(...b).sub(A),m=Y(r*.7,r,d.length(),c,0,0,0,p);m.position.copy(A).addScaledVector(d,.5);m.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),d.normalize())}
+for(const s of[-1,1]){limb([s*.3,1.3,0],[s*.45,.7,.3],.22);limb([s*.45,.7,.3],[s*.45,.1,0],.16);B(.25,.18,.4,0x0a0808,s*.45,.09,.1,K);limb([s*.5,2.2,.1],[s*.8,1.5,.3],.18);limb([s*.8,1.5,.3],[s*.7,1,.7],.13);for(let i=-1;i<2;i++)limb([s*.7+i*.08,1,.7],[s*.7+i*.13,.65,.9],.04,0x08060a);add(new T.TorusGeometry(.17,.04,6,14),iron,s*.73,1.15,.62,K).rotation.x=1;
+const h=add(new T.TorusGeometry(.38,.09,8,20,4.3),0x8a7760,s*.3,2.95,.2,K);h.rotation.y=Math.PI/2;O(.065,0xff2a10,s*.13,2.72,.77,K,1)}
+O(.6,fur,0,1.9,0,K).scale.set(1,1.25,.85);O(.33,fur,0,2.65,.5,K);limb([0,2.6,.65],[0,2.5,.95],.2);limb([0,2.42,.85],[0,2,1.05],.07,0xb01828);limb([0,2,1.05],[0,1.85,1.25],.045,0xb01828);
+for(let i=0;i<130;i++){const a=i*2.4,y=1-i/65,r=Math.sqrt(1-y*y),x=Math.cos(a)*r,z=Math.sin(a)*r;limb([x*.55,1.9+y*.7,z*.47],[x*.72,1.75+y*.8,z*.65],.05)}
+for(let i=0;i<22;i++){const u=i/21,l=add(new T.TorusGeometry(.08,.025,5,8),iron,-.55+u*1.1,2.35-u*.9,.52+Math.sin(u*3.14)*.1,K);l.rotation.y=i%2*1.3}
+for(const x of[-.4,0,.4])add(new T.ConeGeometry(.12,.18,10),0xd09a30,x,1.3,.55,K);
+const basket=(s,x,y,z,p)=>{const g=G(x,y,z,p);Y(.5,.38,1,0x8a5c30,0,0,0,g);for(let i=-2;i<3;i++)add(new T.TorusGeometry(.45+i*.025,.04,5,18),0x5a381c,0,i*.2,0,g).rotation.x=Math.PI/2;g.scale.setScalar(s);return g};
+basket(1,0,2.3,-.75,K);K.visible=false;const small=basket(.3,-3.8,1.2,2.2,S);small.visible=false;
+const N=1500,sp=new Float32Array(N*3).map((_,i)=>i%3==1?Math.random()*14:Math.random()*60-30),sg=new T.BufferGeometry();sg.setAttribute('position',new T.BufferAttribute(sp,3));S.add(new T.Points(sg,new T.PointsMaterial({color:0xffffff,size:.09,transparent:true,opacity:.85})));
+/* звук */
+let ac;function snd(f,d,type='sine',v=.3){if(!ac)return;const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime;o.type=type;o.frequency.value=f;g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g);g.connect(ac.destination);o.start(t);o.stop(t+d)}
+function noise(d,v,f){if(!ac)return;const b=ac.createBuffer(1,ac.sampleRate*d,ac.sampleRate),a=b.getChannelData(0);a.forEach((_,i)=>a[i]=(Math.random()*2-1)*(1-i/a.length)**2);const s=ac.createBufferSource(),q=ac.createBiquadFilter(),g=ac.createGain();s.buffer=b;q.frequency.value=f;g.gain.value=v;s.connect(q);q.connect(g);g.connect(ac.destination);s.start()}
+const later=[],wait=(s,f)=>later.push({t:s,f});
+const knock=(n,v)=>{for(let i=0;i<n;i++)wait(i*.35,()=>{snd(90,.25,'triangle',v);noise(.12,v,500)})},chains=()=>{for(let i=0;i<18;i++)wait(i*.11,()=>snd(1500+Math.random()*2500,.12,'square',.05))};
+/* игра */
+let mode='menu',step=0,wood=0,done=[],P={x:-3,z:2},yaw=0,pit=0,time=0,left=0,got=0,target=null,anim=0;
+const tasks=['Подойди к холодильнику и поешь','Наруби 10 дров у пня за домом','Возьми дрова','Растопи камин','Ночь. Возьми лопату во дворе','Расчисти 12 сугробов','Иди домой и поужинай','Стук в дверь. Посмотри, кто там','Возьми дробовик у стула','Стуки всё сильнее…'];
+function targets(){const t=(x,z,l,f)=>({x,z,l,f});switch(step){
+case 0:return[t(-5,-3.4,'Поесть',()=>{snd(300,.2);next()})];
+case 1:return[t(9,8,'Рубить',chop)];
+case 2:return[t(10.8,8,'Взять дрова',next)];
+case 3:return[t(0,-3.6,'Зажечь камин',()=>{noise(1,.5,1200);next()})];
+case 4:return[t(-4,8,'Взять лопату',next)];
+case 5:return piles.map((p,i)=>done.includes(i)?null:t(p.position.x,p.position.z,'Очистить',()=>{done.push(i);noise(.4,.6,2500);done.length<12?sync():next()})).filter(x=>x);
+case 6:return[t(3,2,'Поужинать',()=>{snd(300,.2);next();knock(3,.5)})];
+case 7:return[t(0,4,'Посмотреть',()=>{mode='look';yaw=Math.PI;pit=0;door.visible=false;K.visible=true;K.position.set(0,0,7);K.rotation.y=Math.PI;snd(60,2,'sawtooth',.3);wait(2.2,()=>{door.visible=true;K.visible=false;mode='play';next()})})];
+case 8:return[t(4.6,3.3,'Взять дробовик',()=>{next();siege()})];
+case 9:if(!left)return[];const a=[];if(!got)a.push(t(1.9,-3.8,'Взять доски и гвозди',()=>{got=1;nails.visible=false;sync()}));else boards.forEach((b,i)=>{if(!b.visible)a.push(t(b.position.x*.82,b.position.z*.8,'Заколотить',()=>{b.visible=true;if(i==4)door.visible=true;knock(2,.3);sync()}))});
+if(boards.every(b=>b.visible))a.push(t(-3.2,2.5,'Спрятаться под кровать',hide));return a}return[]}
+function sync(){
+const night=step>3;S.background=new T.Color(night?0x0b1330:0x8db8ee);S.fog.color.set(night?0x111c3c:0xb4cbec);hemi.intensity=night?.45:.85;sun.intensity=night?.5:1.1;sun.color.set(night?0x8aa8ff:0xffdcae);moon.visible=night;
+fire.intensity=night?1.8:0;flames.visible=night;gun.visible=step<9;shovel.visible=step<5;steak.visible=step==6;eyes.visible=false;nails.visible=!got;door.visible=step>6;
+logM.forEach((l,i)=>l.visible=step<3&&i<wood);piles.forEach((p,i)=>p.visible=!done.includes(i));
+$('task').textContent=(tasks[step]||'')+(step==1?` (${wood}/10)`:step==5?` (${done.length}/12)`:'')}
+function next(){step++;sync()}
+let cx=0,cv=1,ct=0;function chop(){mode='chop';show('chop');$('cm').textContent=`Нажми на зелёный куб! ${wood}/10`}
+$('bar').onpointerdown=e=>{if(e.target.id!='cube'){noise(.1,.2,900);$('cm').textContent='Мимо! Руби снова';return}wood++;noise(.2,.8,1800);sync();$('cm').textContent=`Есть! ${wood}/10`;if(wood>=10){show('chop',0);mode='play';next()}};
+function siege(){mode='look';knock(10,.9);wait(3.8,chains);wait(5.8,()=>{mode='play';left=15;sync()})}
+function hide(){left=0;mode='hide';P={x:-4.3,z:3};yaw=-Math.PI/2;pit=0;$('task').textContent='Тихо… не дыши';wait(2,()=>{boards[3].visible=false;noise(1,1,6000);chains();K.visible=true;K.position.set(7,0,0);K.rotation.y=-Math.PI/2;anim=1})}
+function shoot(){anim=0;mode='shot';target=null;noise(1.2,1.5,900);snd(50,.8,'sawtooth',.6);R.domElement.style.filter='brightness(3)';wait(.15,()=>{R.domElement.style.transition='filter 1.5s';R.domElement.style.filter='blur(14px)'});wait(1.6,()=>{$('fade').style.opacity=1;chains()});wait(4,finale)}
+function finale(){mode='end';step=3;sync();step=10;S.background=new T.Color(0x9cc4f5);S.fog.color.set(0xbcd2f0);hemi.intensity=1;moon.visible=false;fire.intensity=1.8;flames.visible=true;logM.forEach(l=>l.visible=false);boards.forEach(b=>b.visible=false);door.visible=true;
+R.domElement.style.filter='';$('fade').style.opacity=0;K.visible=small.visible=true;K.position.set(-1.8,-.3,3);K.rotation.y=-Math.PI/2+.7;P={x:-5,z:3};yaw=-Math.PI/2;pit=-.05;$('hud').hidden=true;show('end');$('et').textContent='';$('es').textContent='';$('back').hidden=true;
+wait(1,()=>$('et').textContent='Крампус: «Доброе утро!»');wait(4,()=>{$('et').textContent='Поздравляю, ты выжил!';$('es').textContent='Ты теперь тоже Крампус.';$('back').hidden=false})}
+function reset(d){later.length=0;({step=0,wood=0,done=[]}=d||{});done=[...done];left=got=anim=0;boards.forEach(b=>b.visible=false);K.visible=small.visible=false;R.domElement.style.filter='';P={x:-3,z:2};yaw=0;pit=0;['menu','end','ask','chop'].forEach(i=>show(i,0));$('hud').hidden=false;mode='play';sync();if(step==9)siege()}
+function menu(){later.length=0;mode='menu';$('hud').hidden=true;['end','ask','chop'].forEach(i=>show(i,0));show('menu');$('info').textContent='';step=5;done=[];sync();K.visible=false;boards.forEach(b=>b.visible=false);R.domElement.style.filter=''}
+let mem=null;const load=()=>{try{return JSON.parse(localStorage.getItem('krampus'))||mem}catch(e){return mem}};
+$('play').onclick=()=>{ac=ac||new(window.AudioContext||window.webkitAudioContext)();ac.resume();menu();show('menu',0);mode='intro';ct=0;step=5;sync();eyes.visible=false;noise(7,.5,500)};
+$('load').onclick=()=>{ac=ac||new(window.AudioContext||window.webkitAudioContext)();const d=load();d?reset(d):$('info').textContent='Сохранений пока нет. Нажми «Играть».'};
+let prev='play';$('mb').onclick=()=>{if(mode=='ask')return;prev=mode;mode='ask';show('chop',0);show('ask')};
+$('no').onclick=()=>{show('ask',0);mode=prev;if(mode=='chop')show('chop')};
+$('yes').onclick=()=>{mem={step,wood,done};try{localStorage.setItem('krampus',JSON.stringify(mem))}catch(e){}menu();$('info').textContent='Игра сохранена.'};
+$('back').onclick=menu;
+const act=()=>{if(mode=='hide'&&anim==2)shoot();else if(mode=='play'&&target)target.f()};$('act').onclick=act;
+const keys={};onkeydown=e=>{keys[e.code]=1;if(e.code=='KeyE')act()};onkeyup=e=>keys[e.code]=0;
+let jid=null,lid=null,jx=0,jy=0,lx,ly;
+$('joy').onpointerdown=e=>{jid=e.pointerId;move(e)};
+R.domElement.onpointerdown=e=>{if(mode=='intro')return reset();lid=e.pointerId;lx=e.clientX;ly=e.clientY};
+function move(e){if(e.pointerId==jid){const r=$('joy').getBoundingClientRect();jx=(e.clientX-r.x-55)/45;jy=(e.clientY-r.y-55)/45;const l=Math.max(1,Math.hypot(jx,jy));jx/=l;jy/=l;$('knob').style.transform=`translate(${jx*35}px,${jy*35}px)`}else if(e.pointerId==lid&&mode=='play'){yaw-=(e.clientX-lx)*.006;pit=Math.max(-1,Math.min(1,pit-(e.clientY-ly)*.004));lx=e.clientX;ly=e.clientY}}
+onpointermove=move;onpointerup=onpointercancel=e=>{if(e.pointerId==jid){jid=null;jx=jy=0;$('knob').style.transform=''}if(e.pointerId==lid)lid=null};
+const free=(x,z)=>!col.some(([a,b,w,d])=>Math.abs(x-a)<w+.35&&Math.abs(z-b)<d+.35)&&!(door.visible&&Math.abs(x)<1.2&&Math.abs(z-5)<.5)&&Math.hypot(x,z)<22;
+const clock=new T.Clock();
+(function loop(){requestAnimationFrame(loop);const dt=Math.min(clock.getDelta(),.05);time+=dt;
+if(mode!='ask'){for(let i=later.length;i--;){const l=later[i];if(l&&(l.t-=dt)<=0){later.splice(i,1);l.f()}}}
+for(let i=0;i<N;i++){const k=i*3,w=mode=='intro'||step>3?5:1;sp[k]+=w*dt;sp[k+1]-=(1+w*.4)*dt;if(sp[k+1]<0)sp[k+1]=14;if(sp[k]>30)sp[k]=-30;if(Math.abs(sp[k])<6&&Math.abs(sp[k+2])<5&&sp[k+1]<5.5)sp[k]+=12}sg.attributes.position.needsUpdate=true;
+flames.scale.y=1+Math.sin(time*13)*.2;if(fire.intensity)fire.intensity=1.8+Math.sin(time*17)*.25;
+if(mode=='play'){const f=-jy+(keys.KeyW||0)-(keys.KeyS||0),s=jx+(keys.KeyD||0)-(keys.KeyA||0),v=(left?6.5:4.5)*dt,dx=(-Math.sin(yaw)*f+Math.cos(yaw)*s)*v,dz=(-Math.cos(yaw)*f-Math.sin(yaw)*s)*v;yaw+=((keys.ArrowLeft||0)-(keys.ArrowRight||0))*2*dt;if(free(P.x+dx,P.z))P.x+=dx;if(free(P.x,P.z+dz))P.z+=dz;
+if(left){left-=dt;$('task').textContent=`${Math.ceil(left)} с! `+(got?'Забей 4 окна и дверь, затем под кровать':'Возьми доски и гвозди у камина');if(left<=0){left=got=0;mode='look';$('task').textContent='Не успел! Попробуй ещё раз';chains();wait(2.5,()=>reset({step:9,wood,done}))}}}
+target=mode=='play'?targets().find(t=>Math.hypot(t.x-P.x,t.z-P.z)<2)||null:null;
+if(anim==1){K.position.x-=1.8*dt;K.position.y=Math.abs(Math.sin(time*6))*.1;if(K.position.x<-1.2){anim=2;snd(55,1.5,'sawtooth',.4)}}
+const label=mode=='hide'&&anim==2?'Стрелять':target?.l;$('act').textContent=label||'';$('act').style.display=label?'':'none';
+if(mode=='menu'||mode=='intro'){ct+=dt;const a=mode=='menu'?time*.07:ct*.22-.8,r=mode=='menu'?17:24-ct*1.3;C.position.set(Math.sin(a)*r,4.5,Math.cos(a)*r);C.lookAt(0,2,0);
+if(mode=='intro'){if(ct>3.5){C.lookAt(-12,2,20);eyes.visible=Math.sin(ct*4)>-.85;eyes.lookAt(C.position)}if(ct>7)reset()}}
+else{C.position.set(P.x,mode=='hide'||mode=='shot'?.45:mode=='end'?1.6:1.7,P.z);C.rotation.set(pit,yaw,0)}
+if(mode=='chop'){ct-=dt;if(ct<=0){ct=.4+Math.random()*.5;cv=(Math.random()-.5)*190}cx+=cv*dt;if(cx<0||cx>100){cv=-cv;cx=Math.max(0,Math.min(100,cx))}$('cube').style.left=`calc((100% - 44px) * ${cx/100})`}
+R.render(S,C)})();
+menu();
+</script></body></html>
